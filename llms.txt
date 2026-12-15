@@ -1,0 +1,24 @@
+# Paguo's wedding
+
+結婚式準備の管理機能（登録不要・ブラウザ保存）と、しきたりコラムのサイトです。
+
+- https://wedding.pug-o.jp/
+- https://wedding.pug-o.jp/app/guests/
+- https://wedding.pug-o.jp/app/checklist/
+- https://wedding.pug-o.jp/app/seating/
+- https://wedding.pug-o.jp/app/timeline/
+- https://wedding.pug-o.jp/app/hearing/
+- https://wedding.pug-o.jp/app/colors/
+- https://wedding.pug-o.jp/app/data/
+- https://wedding.pug-o.jp/column/
+- https://wedding.pug-o.jp/column/goshugi-souba.html
+- https://wedding.pug-o.jp/column/shoutaijou-henshin.html
+- https://wedding.pug-o.jp/column/sekiji-kihon.html
+- https://wedding.pug-o.jp/column/hikidemono-erabikata.html
+- https://wedding.pug-o.jp/column/shinzoku-shoukai.html
+- https://wedding.pug-o.jp/column/junbi-schedule.html
+- https://wedding.pug-o.jp/column/hiyou-meyasu.html
+- https://wedding.pug-o.jp/column/toujitsu-nagare.html
+- https://wedding.pug-o.jp/about/
+- https://wedding.pug-o.jp/privacy/
+- https://wedding.pug-o.jp/contact/
