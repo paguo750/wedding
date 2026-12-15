@@ -300,4 +300,173 @@
     }
     renderColor();
   }
+
+  /* ---------- 写真の色替え（色見比べ内） ----------
+     写真はブラウザの中だけで処理し、サーバーへ送信しない。保存もしない。
+     タップした色に近い部分だけ色相を置き換え、明度（明るさ・影）は元のまま残す。 */
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0;
+    if (mx !== mn) {
+      var d = mx - mn;
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+      else if (mx === g) h = ((b - r) / d + 2) * 60;
+      else h = ((r - g) / d + 4) * 60;
+    }
+    return [h, s, l];
+  }
+  function hslToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360 / 360;
+    if (s === 0) { var v = Math.round(l * 255); return [v, v, v]; }
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    function f(t) {
+      if (t < 0) t += 1; if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    }
+    return [Math.round(f(h + 1 / 3) * 255), Math.round(f(h) * 255), Math.round(f(h - 1 / 3) * 255)];
+  }
+  function hexToRgb(hex) {
+    return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  }
+  /* data: RGBA配列（破壊的に書き換える）。base/target: [r,g,b]。thr: 色相の許容範囲（度） */
+  function recolorPixels(data, base, target, thr) {
+    var b = rgbToHsl(base[0], base[1], base[2]);
+    var t = rgbToHsl(target[0], target[1], target[2]);
+    var achromaticBase = b[1] < 0.12;
+    for (var i = 0; i < data.length; i += 4) {
+      var hsl = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+      var alpha = 0;
+      if (achromaticBase) {
+        /* 白・グレー系をタップした場合：彩度の低い部分を、明度が近い範囲で対象にする */
+        var lRange = 0.12 + thr / 100 * 0.55;
+        if (hsl[1] < 0.2) alpha = Math.max(0, 1 - Math.abs(hsl[2] - b[2]) / lRange);
+      } else {
+        if (hsl[1] >= 0.07) {
+          var dh = Math.abs(hsl[0] - b[0]); dh = Math.min(dh, 360 - dh);
+          if (dh <= thr) alpha = 1 - dh / thr;
+          /* 彩度が基準色と大きく違う部分は弱める（影・ハイライトの自然さを残す） */
+          alpha *= 1 - Math.min(0.6, Math.abs(hsl[1] - b[1]) * 0.8);
+        }
+      }
+      if (alpha <= 0) continue;
+      var arc = ((t[0] - hsl[0] + 540) % 360) - 180;
+      var nh = hsl[0] + arc * alpha;
+      var ns;
+      if (achromaticBase) ns = hsl[1] + (t[1] * 0.85 - hsl[1]) * alpha;
+      else ns = hsl[1] + (t[1] - hsl[1]) * alpha * 0.7;
+      var rgb = hslToRgb(nh, Math.max(0, Math.min(1, ns)), hsl[2]); /* 明度は保持 */
+      data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2];
+    }
+    return data;
+  }
+  window.WeddingPhoto = { rgbToHsl: rgbToHsl, hslToRgb: hslToRgb, recolorPixels: recolorPixels };
+
+  var photoRoot = document.getElementById('photo-color-app');
+  if (photoRoot) {
+    var PALETTE2 = ['#ffffff','#f7f1e6','#f3e2d8','#e8c8c0','#d98a9e','#a9716a','#7d4a44','#8a3324',
+      '#f2d492','#c9a227','#a8b89a','#5f7161','#33523f','#9db8c9','#4a6b8a','#22384f',
+      '#b8a9c9','#5b4a7a','#3a3a3a','#111111'];
+    var targetHex = '#d98a9e', thrVal = 32, baseRgb = null, origData = null;
+    photoRoot.innerHTML =
+      '<p>会場で撮った写真など、<strong>ご自分の写真</strong>を読み込んで、テーブルクロスや装花の色を変えたイメージを試せます。' +
+      '写真はこのブラウザの中だけで処理され、<strong>サーバーへ送られることはありません</strong>。保存もされません（ページを閉じると消えます）。' +
+      '会場公式の写真など、他者の写真の転載・改変には使わないでください。</p>' +
+      '<p class="muted">使い方：①写真を選ぶ　②変えたい色を選ぶ　③写真の中で色を変えたい場所をタップする。明るさや影は元のまま残ります。</p>' +
+      '<p><label class="btn" for="pc-file">写真を選ぶ</label>' +
+      '<input id="pc-file" type="file" accept="image/*" style="position:absolute;left:-9999px"></p>' +
+      '<div class="color-part"><strong>変えたい色</strong><div class="swatches" id="pc-swatches">' +
+      PALETTE2.map(function (hex) {
+        return '<button type="button" class="swatch' + (hex === targetHex ? ' sel' : '') +
+          '" style="background:' + hex + '" data-target="' + hex + '" aria-label="変えたい色 ' + hex + '"></button>';
+      }).join('') +
+      '<input type="color" id="pc-custom" value="' + targetHex + '" aria-label="変えたい色を自由に選ぶ"></div></div>' +
+      '<label class="fld"><span>色の許容範囲（広いほど似た色まで変わります）</span>' +
+      '<input id="pc-thr" type="range" min="8" max="80" value="' + thrVal + '"></label>' +
+      '<p id="pc-msg" class="summary" role="status">まだ写真が読み込まれていません。</p>' +
+      '<canvas id="pc-canvas" class="photo-canvas" aria-label="色替えする写真。色を変えたい場所をタップしてください"></canvas>' +
+      '<p style="display:flex;gap:10px;flex-wrap:wrap">' +
+      '<button type="button" id="pc-reset" class="btn sub">元に戻す</button>' +
+      '<button type="button" id="pc-save" class="btn">変更後の画像を保存</button></p>' +
+      '<p class="muted">保存がうまくいかない場合は、画像を長押しして「写真に追加」等で保存してください。大きな写真は長辺1600px程度に縮小して処理します。</p>';
+    var canvas = document.getElementById('pc-canvas');
+    var ctx = canvas.getContext('2d');
+    var msg = document.getElementById('pc-msg');
+    function applyRecolor() {
+      if (!origData) return;
+      var img = new ImageData(new Uint8ClampedArray(origData.data), origData.width, origData.height);
+      if (baseRgb) recolorPixels(img.data, baseRgb, hexToRgb(targetHex), thrVal);
+      ctx.putImageData(img, 0, 0);
+    }
+    function setTarget(hex) {
+      targetHex = hex;
+      photoRoot.querySelectorAll('[data-target]').forEach(function (b) {
+        b.classList.toggle('sel', b.getAttribute('data-target') === hex);
+      });
+      document.getElementById('pc-custom').value = hex;
+      applyRecolor();
+    }
+    photoRoot.querySelectorAll('[data-target]').forEach(function (b) {
+      b.addEventListener('click', function () { setTarget(b.getAttribute('data-target')); });
+    });
+    document.getElementById('pc-custom').addEventListener('input', function (ev) { setTarget(ev.target.value); });
+    document.getElementById('pc-thr').addEventListener('input', function (ev) {
+      thrVal = Number(ev.target.value); applyRecolor();
+    });
+    document.getElementById('pc-file').addEventListener('change', function (ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      msg.textContent = '写真を読み込んでいます…';
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        origData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        baseRgb = null;
+        URL.revokeObjectURL(url);
+        msg.textContent = '読み込みました。色を変えたい場所をタップしてください。';
+      };
+      img.onerror = function () { msg.textContent = '写真を読み込めませんでした。別の画像でお試しください。'; };
+      img.src = url;
+    });
+    canvas.addEventListener('click', function (ev) {
+      if (!origData) { msg.textContent = '先に写真を選んでください。'; return; }
+      var rect = canvas.getBoundingClientRect();
+      var x = Math.floor((ev.clientX - rect.left) * canvas.width / rect.width);
+      var y = Math.floor((ev.clientY - rect.top) * canvas.height / rect.height);
+      if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return;
+      /* タップ位置の周囲5x5の平均色を基準にする（ノイズ対策） */
+      var r = 0, g = 0, b = 0, n = 0;
+      for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+        var px = Math.min(canvas.width - 1, Math.max(0, x + dx));
+        var py = Math.min(canvas.height - 1, Math.max(0, y + dy));
+        var i = (py * canvas.width + px) * 4;
+        r += origData.data[i]; g += origData.data[i + 1]; b += origData.data[i + 2]; n++;
+      }
+      baseRgb = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+      applyRecolor();
+      msg.textContent = 'タップした色に近い部分を、選んだ色に変えました。許容範囲スライダーで調整できます。';
+    });
+    document.getElementById('pc-reset').addEventListener('click', function () {
+      baseRgb = null; applyRecolor();
+      msg.textContent = origData ? '元の写真に戻しました。' : 'まだ写真が読み込まれていません。';
+    });
+    document.getElementById('pc-save').addEventListener('click', function () {
+      if (!origData) { msg.textContent = '先に写真を選んでください。'; return; }
+      canvas.toBlob(function (blob) {
+        if (!blob) { msg.textContent = '画像を作れませんでした。長押し保存をお試しください。'; return; }
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'paguo-wedding-color.jpg';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      }, 'image/jpeg', 0.92);
+    });
+  }
 })();
