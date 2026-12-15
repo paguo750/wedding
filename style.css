@@ -31,6 +31,8 @@ th,td{border:1px solid var(--border);padding:8px;text-align:left;white-space:now
 .swatch.sel{border-color:var(--deep);outline:2px solid var(--accent)}
 .swatches input[type=color]{width:52px;height:38px;padding:2px}
 .cta{background:#f7e8e2;color:#4a332c;border-radius:14px;padding:20px;margin:28px 0}
+.photo-canvas{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--border);touch-action:manipulation;cursor:pointer;background:#f4efe9}
+input[type=range]{padding:0}
 footer{border-top:1px solid var(--border);padding:24px 16px;font-size:13px;color:var(--muted);text-align:center}
 footer a{margin:0 8px}
 .ad{margin:22px 0;text-align:center}
